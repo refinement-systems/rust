@@ -34,6 +34,7 @@
 )]
 
 cfg_select! {
+    // Dysnomia uses the key-based TLS implementation below.
     any(
         all(target_family = "wasm", not(target_feature = "atomics"), not(target_os = "wasi")),
         target_os = "uefi",
@@ -126,7 +127,12 @@ pub(crate) mod guard {
                 use crate::rt::thread_cleanup;
             }
         }
-        any(target_os = "hermit", target_os = "xous") => {
+        any(
+            target_os = "hermit",
+            target_os = "xous",
+            // The Dysnomia thread trampoline runs TLS destructors itself.
+            target_os = "dysnomia",
+        ) => {
             // `std` is the only runtime, so it just calls the destructor functions
             // itself when the time comes.
             pub(crate) fn enable() {}
@@ -198,6 +204,14 @@ pub(crate) mod key {
             pub(super) use moto_rt::tls::{Key, get, set};
             use moto_rt::tls::{create, destroy};
             pub(super) use racy::LazyKey;
+        }
+        // Dysnomia keys are application-provided PAL ABI v1 services.
+        target_os = "dysnomia" => {
+            mod racy;
+            mod dysnomia;
+            pub(super) use racy::LazyKey;
+            pub(super) use dysnomia::{Key, get, set};
+            use dysnomia::{create, destroy};
         }
         _ => {}
     }
